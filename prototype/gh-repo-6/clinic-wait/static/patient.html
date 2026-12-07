@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{p_title}}</title><link rel="stylesheet" href="/app.css"><script src="/i18n.js"></script><script src="/common.js"></script></head>
+<body><main class="big">
+<div id="offline" class="alert" hidden>{{p_offline}}</div>
+<p class="quiet" id="number"></p>
+<p id="label"></p>
+<div class="time" id="time"></div>
+<p id="detail" class="quiet"></p>
+</main>
+<script>
+const token = location.pathname.split("/").pop();
+poll(async () => {
+  const v = await getJson("/api/wait/" + token);
+  const text = {
+    "waiting": [T.p_waiting, v.asap ? T.asap : v.time, v.asap ? "" : fmt("p_in_about", { n: v.minutes })],
+    "on time": [T.p_on_time, v.time, v.date],
+    "now": [T.p_now_label, T.p_now, ""],
+    "not checked in": [T.p_not_checked_in, v.time, T.p_earliest],
+    "finished": [T.p_finished, "", ""],
+    "removed": [T.p_removed, "", T.p_contact],
+  }[v.state];
+  $("number").textContent = fmt("p_number", { number: v.number });
+  [$("label").textContent, $("time").textContent, $("detail").textContent] = text;
+});
+</script></body></html>

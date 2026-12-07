@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{desk_title}}</title><link rel="stylesheet" href="/app.css"><script src="/i18n.js"></script><script src="/common.js"></script></head>
+<body class="desk">
+<div id="offline" class="alert" hidden>{{desk_offline}}</div>
+<div id="welcome" class="welcome"><h1>{{welcome}}</h1></div>
+<div id="patient" class="screen" hidden>
+  <div class="qrpane"><img id="qr" alt="{{desk_qr_alt}}"></div>
+  <div class="info">
+    <div class="admission" id="admission" hidden>{{desk_admission}} <span id="status"></span></div>
+    <div>
+      <div class="doctor" id="doctor"></div>
+      <div class="label">{{desk_number}}</div>
+      <div class="number" id="number"></div>
+    </div>
+    <div><div class="label">{{desk_wait}}</div><div class="value" id="wait"></div></div>
+    <p class="hint">{{desk_hint}}</p>
+  </div>
+</div>
+<script>
+let shown = null;
+function status(d) {
+  const node = $("status");
+  node.replaceChildren();
+  if (d.state === "now" || d.delay === null) return false;
+  node.replaceChildren(delayLabel(d.delay));
+  return true;
+}
+function render(d) {
+  $("welcome").hidden = !d.welcome;
+  $("patient").hidden = d.welcome;
+  if (d.welcome) { shown = null; return; }
+  $("admission").hidden = !status(d);
+  $("doctor").textContent = d.doctor;
+  $("number").textContent = d.number;
+  $("wait").textContent = d.asap ? T.asap : d.state === "now" ? T.wait_your_turn
+    : d.minutes === null ? d.time : d.minutes <= 0 ? T.wait_now : fmt("wait_minutes", { n: d.minutes });
+  const key = d.doctor + d.ticket;
+  if (key !== shown) { shown = key; $("qr").src = "/api/desk/qr?n=" + Date.now(); }
+}
+async function refresh() {
+  try { render(await getJson("/api/desk")); $("offline").hidden = true; }
+  catch (e) { render({ welcome: true }); $("offline").hidden = false; }   // never leave stale data up
+}
+refresh();
+setInterval(refresh, 15000);
+const events = new EventSource("/api/board/events");
+events.onmessage = refresh;
+events.onopen = refresh;
+</script></body></html>
