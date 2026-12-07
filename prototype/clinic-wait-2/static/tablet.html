@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reception</title><link rel="stylesheet" href="/app.css"><script src="/common.js"></script></head>
+<body><main>
+<h1>Reception <span id="clock" class="quiet"></span></h1>
+<div id="offline" class="alert" hidden>No connection. Times on screen may be out of date.</div>
+<div id="alerts"></div>
+<form id="walkin" class="bar">
+  <input id="patient" placeholder="Patient ID" required>
+  <select id="doctor"></select><select id="type"></select>
+  <label><input type="checkbox" id="emergency"> emergency</label>
+  <button>Add walk-in</button>
+</form>
+<div id="qr"></div>
+<div class="scroll"><table><thead><tr><th>Doctor</th><th>Ticket</th><th>Patient</th><th>Visit</th><th>Time</th><th>State</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="bar" id="admin"><span class="quiet">Admin:</span></div>
+</main>
+<script>
+let filled = false;
+async function refresh() {
+  const data = await getJson("/api/staff/queue");
+  $("clock").textContent = data.now.slice(11, 16) + (data.open ? "" : " (closed)");
+  if (!filled) {
+    filled = true;
+    data.doctors.forEach(d => {
+      $("doctor").append(el("option", d));
+      $("admin").append(el("button", "Reset " + d, { onclick: async () => {
+        if (confirm("Reset the current visit of " + d + "?")) { await post("resetQueue", { doctor: d }); refresh(); } } }));
+    });
+    data.types.forEach(t => $("type").append(el("option", t)));
+  }
+  $("alerts").replaceChildren(...data.alerts.map(a => el("div", a, { className: "alert" })));
+  if (data.alerts.length) $("alerts").append(el("button", "Dismiss alerts", { onclick: async () => { await post("dismissAlerts"); refresh(); } }));
+  $("rows").replaceChildren(...data.rows.map(r => {
+    const tr = el("tr");
+    const state = r.status === "booked" && r.state === "waiting" ? "expected" : r.state === "waiting" ? "present" : r.state;
+    [r.doctor, r.ticket, r.patient, r.type + (r.kind === "scheduled" ? "" : " (" + r.kind + ")"), r.time, state]
+      .forEach(v => tr.append(el("td", v)));
+    const actions = el("td");
+    const button = (label, fn) => actions.append(el("button", label, { onclick: async () => { await fn(); refresh(); } }), " ");
+    if (r.status === "booked") button("Check in", () => post("checkInManually", { token: r.token }));
+    if (r.status === "present") button("Start", () => post("startVisitManually", { token: r.token }));
+    if (r.status !== "in_visit") {
+      button("Move", () => { const slot = prompt("New time (YYYY-MM-DD HH:MM)"); return slot && post("reschedule", { token: r.token, slot }); });
+      button("Remove", () => confirm("Remove ticket " + r.ticket + "?") && post("removePatient", { token: r.token }));
+    }
+    button("QR", () => showQr(r.token, r.ticket));
+    tr.append(actions);
+    return tr;
+  }));
+}
+function showQr(token, ticket) {
+  const img = el("img", null, { src: "/api/staff/qr?token=" + token, width: 200, height: 200, alt: "QR code" });
+  const link = el("a", "Open patient page", { href: "/p/" + token, target: "_blank" });
+  $("qr").replaceChildren(el("p", "Ticket " + ticket), img, el("br"), link, " ", el("button", "Close", { onclick: () => $("qr").replaceChildren() }));
+}
+$("walkin").onsubmit = async (event) => {
+  event.preventDefault();
+  const result = await post("addWalkIn", { patient: $("patient").value, doctor: $("doctor").value, type: $("type").value, emergency: $("emergency").checked });
+  if (result) { $("walkin").reset(); showQr(result.token, result.ticket); refresh(); }
+};
+poll(refresh);
+</script></body></html>

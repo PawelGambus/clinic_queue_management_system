@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Waiting room</title><link rel="stylesheet" href="/app.css"><script src="/common.js"></script></head>
+<body class="tv"><main>
+<h1>Waiting room <span id="clock"></span></h1>
+<div id="offline" class="alert" hidden>No connection. Please ask at reception.</div>
+<table><thead><tr><th>Ticket</th><th>Estimated time</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+</main>
+<script>
+poll(async () => {
+  const data = await getJson("/api/board");
+  $("clock").textContent = data.now + (data.open ? "" : " · closed");
+  // More than 8 tickets: rotate pages every 6 s so everyone gets shown.
+  const pages = Math.max(1, Math.ceil(data.rows.length / 8));
+  const page = Math.floor(Date.now() / 6000) % pages;
+  if (pages > 1) $("clock").textContent += " · page " + (page + 1) + "/" + pages;
+  $("rows").replaceChildren(...data.rows.slice(page * 8, page * 8 + 8).map(r => {
+    const tr = el("tr");
+    tr.append(el("td", r.ticket), el("td", r.time), el("td", r.state === "now" ? "IN ROOM" : r.state === "on time" ? "on time" : ""));
+    return tr;
+  }));
+});
+</script></body></html>

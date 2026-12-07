@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your visit</title><link rel="stylesheet" href="/app.css"><script src="/common.js"></script></head>
+<body><main class="big">
+<div id="offline" class="alert" hidden>Cannot update. Check your connection or ask reception.</div>
+<p class="quiet" id="ticket"></p>
+<p id="label"></p>
+<div class="time" id="time"></div>
+<p id="detail" class="quiet"></p>
+</main>
+<script>
+const token = location.pathname.split("/").pop();
+poll(async () => {
+  const v = await getJson("/api/wait/" + token);
+  const text = {
+    "waiting": ["Estimated admission", v.time, "in about " + v.minutes + " min"],
+    "on time": ["Your visit is on time", v.time, v.date],
+    "now": ["It is your turn", "Now", ""],
+    "not checked in": ["Please check in at reception", v.time, "earliest estimate"],
+    "finished": ["Visit finished", "", ""],
+    "removed": ["This visit is no longer in the queue", "", "Please contact reception"],
+  }[v.state];
+  $("ticket").textContent = "Ticket " + v.ticket;
+  [$("label").textContent, $("time").textContent, $("detail").textContent] = text;
+});
+</script></body></html>

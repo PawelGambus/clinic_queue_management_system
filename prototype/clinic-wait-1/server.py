@@ -1,0 +1,152 @@
+"""HTTP server for the prototype.  Run: python3 server.py  (see README.md)"""
+import argparse
+import base64
+import hmac
+import json
+import os
+import secrets
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from reportlab.graphics.barcode import qrencoder
+
+from clinicwait.app import App, DOCTORS, VISIT_TYPES
+
+STATIC = Path(__file__).parent / "static"
+PUBLIC_FILES = {"/tv": "tv.html", "/app.css": "app.css", "/common.js": "common.js"}
+STAFF_FILES = {"/": "tablet.html", "/sim": "sim.html"}
+TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
+
+
+def qr_svg(text):
+    qr = qrencoder.QRCode(None, qrencoder.QRErrorCorrectLevel.M)
+    qr.addData(text)
+    qr.make()
+    n, quiet = qr.getModuleCount(), 4
+    path = "".join(f"M{c + quiet} {r + quiet}h1v1h-1z"
+                   for r in range(n) for c in range(n) if qr.isDark(r, c))
+    size = n + 2 * quiet
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {size} {size}" shape-rendering="crispEdges">'
+            f'<rect width="{size}" height="{size}" fill="#fff"/><path d="{path}" fill="#000"/></svg>')
+
+
+def make_handler(app, password):
+    expected = "Basic " + base64.b64encode(f"staff:{password}".encode()).decode()
+    q = app.queue
+
+    def staff_state():
+        data = q.getQueue()
+        data.update(alerts=app.collector.alerts, doctors=DOCTORS, types=VISIT_TYPES)
+        return data
+
+    actions = {
+        "addWalkIn": lambda b: q.addWalkIn(b["patient"].strip(), b["doctor"], b["type"], bool(b.get("emergency"))),
+        "checkInManually": lambda b: q.checkInManually(b["token"]),
+        "startVisitManually": lambda b: q.startVisitManually(b["token"]),
+        "removePatient": lambda b: q.removePatient(b["token"]),
+        "reschedule": lambda b: q.reschedule(b["token"], datetime.fromisoformat(b["slot"])),
+        "resetQueue": lambda b: q.resetQueue(b["doctor"]),
+        "dismissAlerts": lambda b: app.collector.alerts.clear(),
+        # Simulator: stands in for what staff already do in the Clinic System.
+        "sim/checkIn": lambda b: app.clinic.checkInPatient(b["patient"]),
+        "sim/openCard": lambda b: app.clinic.openCard(b["patient"], b["doctor"]),
+        "sim/closeCard": lambda b: app.clinic.closeCard(b["patient"], b["doctor"]),
+        "sim/advance": lambda b: app.clock.advance(int(b["minutes"])),
+        "sim/failDeliveries": lambda b: setattr(app.collector, "fail_next", 3),
+    }
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass  # URLs contain patient tokens: do not log them
+
+        def _send(self, status, body, content_type="application/json", extra=None):
+            if not isinstance(body, (bytes, str)):
+                body = json.dumps(body)
+            body = body.encode() if isinstance(body, str) else body
+            self.send_response(status)
+            self.send_header("Content-Type", content_type + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for key, value in (extra or {}).items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _file(self, name):
+            self._send(200, (STATIC / name).read_bytes(), TYPES[Path(name).suffix])
+
+        def _staff(self):
+            if hmac.compare_digest(self.headers.get("Authorization", "").encode(), expected.encode()):
+                return True
+            self._send(401, {"error": "staff login required"},
+                       extra={"WWW-Authenticate": 'Basic realm="clinic staff"'})
+            return False
+
+        def do_GET(self):
+            path, _, query = self.path.partition("?")
+            try:
+                if path in PUBLIC_FILES:
+                    return self._file(PUBLIC_FILES[path])
+                if path.startswith("/p/"):
+                    return self._file("patient.html")
+                if path == "/api/board":
+                    return self._send(200, q.getPublicBoard())
+                if path.startswith("/api/wait/"):
+                    return self._send(200, q.getWaitTime(path.rsplit("/", 1)[1]))
+                if not self._staff():
+                    return
+                if path in STAFF_FILES:
+                    return self._file(STAFF_FILES[path])
+                if path == "/api/staff/queue":
+                    return self._send(200, staff_state())
+                if path == "/api/staff/qr" and query.startswith("token="):
+                    token = query[6:]
+                    q.getWaitTime(token)  # 404 for unknown tokens
+                    return self._send(200, qr_svg(f"{q.base_url}/p/{token}"), "image/svg+xml")
+                self._send(404, {"error": "not found"})
+            except LookupError:
+                self._send(404, {"error": "not found"})
+
+        def do_POST(self):
+            if not self._staff():
+                return
+            # JSON only: blocks cross-site form posts that would reuse the staff login.
+            if self.headers.get("Content-Type") != "application/json":
+                return self._send(415, {"error": "JSON required"})
+            action = actions.get(self.path.removeprefix("/api/staff/"))
+            if not action:
+                return self._send(404, {"error": "not found"})
+            try:
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                self._send(200, {"result": action(body)})
+            except (ValueError, KeyError, LookupError, AttributeError, TypeError) as error:
+                self._send(400, {"error": str(error)})
+
+    return Handler
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--base-url", help="address encoded in QR codes")
+    args = parser.parse_args()
+    password = os.environ.get("CLINIC_STAFF_PASSWORD") or secrets.token_urlsafe(6)
+    base_url = args.base_url or f"http://127.0.0.1:{args.port}"
+    app = App(base_url=base_url).seed()
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(app, password))
+    print(f"Reception tablet  {base_url}/      (user: staff, password: {password})")
+    print(f"Simulator         {base_url}/sim")
+    print(f"Waiting room TV   {base_url}/tv")
+    print("Patient page      scan or open a QR from the tablet")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

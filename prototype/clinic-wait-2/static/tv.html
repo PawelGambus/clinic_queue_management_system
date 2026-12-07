@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patients in queue</title><link rel="stylesheet" href="/app.css"><script src="/common.js"></script></head>
+<body class="tv"><main>
+<header>
+  <h1>Patients in queue</h1>
+  <div class="now" aria-label="Current time">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+    <span id="clock">--:--</span>
+  </div>
+</header>
+<div id="offline" class="alert" hidden>No connection. Please ask at reception.</div>
+<table>
+  <thead><tr><th>Patient number</th><th>Estimated admission time</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<footer>Last updated <span id="updated">--:--:--</span><span id="pages"></span></footer>
+</main>
+<script>
+const PAGE_SIZE = 6, PAGE_SECONDS = 6;
+let base = null;                       // server time of the last refresh, and when we got it
+const two = (n) => String(n).padStart(2, "0");
+
+// The clock keeps ticking by itself; "Last updated" only moves when new data arrives.
+function tick() {
+  if (!base) return;
+  const d = new Date(base.server + Date.now() - base.local);
+  $("clock").textContent = two(d.getHours()) + ":" + two(d.getMinutes());
+}
+setInterval(tick, 1000);
+
+function note(row) {
+  if (row.state === "now") return el("span", "IN ROOM", { className: "note" });
+  if (row.delay === null) return null;
+  if (row.delay === 0) return el("span", "On-time", { className: "note ok" });
+  return el("span", "Delayed by " + row.delay + (row.delay === 1 ? " minute" : " minutes"), { className: "note late" });
+}
+
+poll(async () => {
+  const data = await getJson("/api/board");
+  base = { server: new Date(data.now).getTime(), local: Date.now() };
+  const d = new Date(base.server);
+  $("updated").textContent = two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds());
+  tick();
+  // More tickets than fit: rotate pages so everyone gets shown.
+  const pages = Math.max(1, Math.ceil(data.rows.length / PAGE_SIZE));
+  const page = Math.floor(Date.now() / (PAGE_SECONDS * 1000)) % pages;
+  $("pages").textContent = pages > 1 ? " · page " + (page + 1) + " of " + pages : "";
+  $("rows").replaceChildren(...data.rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((r) => {
+    const time = el("span", r.time, { className: r.delay > 0 ? "late" : "" });
+    const cell = el("td", null, { className: "when" });
+    cell.append(time);
+    const n = note(r);
+    if (n) cell.append(n);
+    const tr = el("tr");
+    tr.append(el("td", r.ticket), cell);
+    return tr;
+  }));
+});
+</script></body></html>
