@@ -13,20 +13,20 @@ A working prototype that shows clinic patients an honest, constantly updated wai
 The author provides a separate record of how this project was refined, for anyone who wants to see how the work went. It is not needed to run or understand the project. It consists of:
 
 - the problem brief, the delegation plan, the acceptance tests and the design notes (files 1 to 4);
-- a `prototype` folder with five iterations of the prototype, each with a refinement note, plus the Polish version of the fifth iteration and the package published here (`gh-repo`).
+- a `prototype` folder with five iterations of the prototype, each with a refinement note, plus the Polish version of the fifth iteration and the package published here.
 
-    1.problem_brief.txt
-    2.Delegation_plan
-    3.acceptance_tests.txt
-    4.design_notes.txt
-    prototype/
-        clinic-wait-1/            clinic-wait-1-refinement.txt
-        clinic-wait-2/            clinic-wait-2-refinement.txt
-        clinic-wait-3/            clinic-wait-3-refinement.txt
-        clinic-wait-4/            clinic-wait-4-refinement.txt
-        clinic-wait-5/            clinic-wait-5-refinement.txt
-        clinic-wait_5-pl/
-        gh-repo/
+    - prototype/
+        - 1.problem_brief.txt
+        - 2.Delegation_plan
+        - 3.acceptance_tests.txt
+        -  4.design_notes.txt
+    
+        - clinic-wait-1/            clinic-wait-1-refinement.txt
+        - clinic-wait-2/            clinic-wait-2-refinement.txt
+        - clinic-wait-3/            clinic-wait-3-refinement.txt
+        - clinic-wait-4/            clinic-wait-4-refinement.txt
+        - clinic-wait-5/            clinic-wait-5-refinement.txt
+        - clinic-wait_5-pl/
 
 The folders in this repository hold the final version only.
 
@@ -41,20 +41,20 @@ Działający prototyp, który pokazuje pacjentom przychodni uczciwy, stale aktua
 Autor udostępnia osobno zapis tego, jak projekt był dopracowywany, dla każdego, kto chce zobaczyć, jak przebiegała praca. Nie jest on potrzebny do uruchomienia ani zrozumienia projektu. Składa się z:
 
 - opisu problemu, planu delegowania, testów akceptacyjnych i notatek projektowych (pliki 1 do 4);
-- folderu `prototype` z pięcioma iteracjami prototypu, każda z notatką o udoskonaleniach, oraz polskiej wersji piątej iteracji i pakietu opublikowanego tutaj (`gh-repo`).
+- folderu `prototype` z pięcioma iteracjami prototypu, każda z notatką o udoskonaleniach, oraz polskiej wersji piątej iteracji i pakietu opublikowanego (poza folderem prototype.
 
-    1.problem_brief.txt
-    2.Delegation_plan
-    3.acceptance_tests.txt
-    4.design_notes.txt
-    prototype/
-        clinic-wait-1/            clinic-wait-1-refinement.txt
-        clinic-wait-2/            clinic-wait-2-refinement.txt
-        clinic-wait-3/            clinic-wait-3-refinement.txt
-        clinic-wait-4/            clinic-wait-4-refinement.txt
-        clinic-wait-5/            clinic-wait-5-refinement.txt
-        clinic-wait_5-pl/
-        gh-repo/
+    - prototype/
+        - 1.problem_brief.txt
+        - 2.Delegation_plan
+        - 3.acceptance_tests.txt
+        - 4.design_notes.txt
+    
+        - clinic-wait-1/            clinic-wait-1-refinement.txt
+        - clinic-wait-2/            clinic-wait-2-refinement.txt
+        - clinic-wait-3/            clinic-wait-3-refinement.txt
+        - clinic-wait-4/            clinic-wait-4-refinement.txt
+        - clinic-wait-5/            clinic-wait-5-refinement.txt
+        - clinic-wait_5-pl/
 
 Foldery w tym repozytorium zawierają tylko wersję końcową.
 
