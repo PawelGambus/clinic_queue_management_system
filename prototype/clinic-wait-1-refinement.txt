@@ -1,0 +1,10 @@
+Let's refine the design. 
+
+Waiting room TV
+-Instead of Waiting room, make the title Patients in queue
+-Add current time in yellow font to the right of the title (make the time aligningb to the right edge of the screen), bold it. Add a clock icon right in front of it
+-in the list, add patient number
+-Change Estimated time to Estimated admission time
+-next to the admission time add in green font On-time if the admission will probably happen as planned
+-if there is a delay predicted, add a note in red Delayed by  minutes. Make the admission time itself in red, tii
+-at the bottom of the screen add info about last refresh of the information on the screen Last updated

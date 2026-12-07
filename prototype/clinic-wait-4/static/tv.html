@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patients in queue</title><link rel="stylesheet" href="/app.css"><script src="/common.js"></script></head>
+<body class="tv"><main>
+<header>
+  <h1>Patients in queue</h1>
+  <div class="now" aria-label="Current time">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+    <span><span id="hm" class="fade">--:--</span>:<span id="ss">--</span></span>
+  </div>
+</header>
+<div id="offline" class="alert" hidden>No connection. Please ask at reception.</div>
+<table>
+  <thead><tr><th>Patient number</th><th>Estimated admission time</th><th>Priority</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<footer>Last updated <span id="updated" class="fade">--:--:--</span><span id="pages" class="fade"></span></footer>
+</main>
+<script>
+const PAGE_SIZE = 6, PAGE_SECONDS = 17, FADE_MS = 500, REFRESH_SECONDS = 30;
+const two = (n) => String(n).padStart(2, "0");
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let base = null;     // server time at the last refresh, and when this screen got it
+let data = null;     // last board from the server
+let page = 0;
+const known = new Map();   // ticket -> { tr, sig }: rows on screen
+let chain = Promise.resolve();   // screen updates run one after another
+const enqueue = (fn) => (chain = chain.then(fn).catch(console.error));
+
+/* Fade a piece of text out, change it, fade it back in. */
+async function fadeText(node, text) {
+  if (node._target === text) return;
+  const first = node._target === undefined;
+  node._target = text;
+  if (!first) { node.classList.add("hide"); await sleep(FADE_MS); }
+  node.textContent = node._target;
+  node.classList.remove("hide");
+}
+
+/* Real-time clock. Seconds tick without animation; hours and minutes fade. */
+function tick() {
+  if (!base) return;
+  const d = new Date(base.server + Date.now() - base.local);
+  fadeText($("hm"), two(d.getHours()) + ":" + two(d.getMinutes()));
+  $("ss").textContent = two(d.getSeconds());
+}
+setInterval(tick, 1000);
+
+function model(r) {
+  const emergency = !!r.severity;
+  let note = null;
+  if (r.state === "now") note = { text: "IN ROOM", cls: "" };
+  else if (!emergency && r.delay === 0) note = { text: "On-time", cls: "ok" };
+  else if (!emergency && r.delay > 0)
+    note = { text: "Delayed by " + r.delay + (r.delay === 1 ? " minute" : " minutes"), cls: "late" };
+  const m = { key: r.ticket, emergency, label: emergency ? "EMERGENCY" : r.ticket,
+              time: r.asap ? "ASAP" : r.time, late: !emergency && r.delay > 0, note,
+              priority: emergency ? r.severity.toUpperCase() : "" };
+  m.sig = JSON.stringify(m);
+  return m;
+}
+
+function fill(tr, m) {
+  tr.classList.toggle("emergency", m.emergency);
+  const when = el("div", null, { className: "when" });
+  when.append(el("span", m.time, { className: m.late ? "late" : "" }));
+  if (m.note) {
+    const note = el("span", null, { className: "note " + m.note.cls });
+    if (m.note.cls === "ok") note.append(icon("ok"));
+    if (m.note.cls === "late") note.append(icon("late"));
+    note.append(m.note.text);
+    when.append(note);
+  }
+  const cell = el("td");
+  cell.append(when);
+  tr.replaceChildren(el("td", m.label), cell, el("td", m.priority));
+}
+
+/* Bring the table to the wanted rows. Every row that changes, moves, appears or goes
+   fades out together, then the new content fades in together. */
+async function show(models) {
+  const body = $("rows");
+  const oldKeys = [...body.children].map((tr) => tr.dataset.key);
+  const wanted = new Set(models.map((m) => m.key));
+  const fading = new Set(oldKeys.filter((k) => !wanted.has(k)));
+  models.forEach((m, i) => {
+    const row = known.get(m.key);
+    if (row && (row.sig !== m.sig || oldKeys[i] !== m.key)) fading.add(m.key);
+  });
+  fading.forEach((k) => known.get(k).tr.classList.add("hide"));
+  if (fading.size) await sleep(FADE_MS);
+  const trs = models.map((m) => {
+    let row = known.get(m.key);
+    if (!row) {
+      row = { tr: el("tr", null, { className: "fade hide" }), sig: null };
+      row.tr.dataset.key = m.key;
+      known.set(m.key, row);
+    }
+    if (row.sig !== m.sig) { fill(row.tr, m); row.sig = m.sig; }
+    return row.tr;
+  });
+  for (const [key, row] of known) if (!wanted.has(key)) { row.tr.remove(); known.delete(key); }
+  body.append(...trs);
+  void body.offsetHeight;                      // let the browser see the hidden state first
+  trs.forEach((tr) => tr.classList.remove("hide"));
+}
+
+/* Emergencies stay on every page; the other patients rotate through the remaining rows. */
+function render() {
+  const emergencies = data.rows.filter((r) => r.severity);
+  const others = data.rows.filter((r) => !r.severity);
+  const capacity = Math.max(1, PAGE_SIZE - emergencies.length);
+  const pages = Math.max(1, Math.ceil(others.length / capacity));
+  page %= pages;
+  const rows = [...emergencies, ...others.slice(page * capacity, (page + 1) * capacity)];
+  return Promise.all([show(rows.map(model)),
+    fadeText($("pages"), pages > 1 ? " · page " + (page + 1) + " of " + pages : "")]);
+}
+
+async function refresh() {
+  try {
+    data = await getJson("/api/board");
+    base = { server: new Date(data.now).getTime(), local: Date.now() };
+    const d = new Date(base.server);
+    fadeText($("updated"), two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds()));
+    tick();
+    enqueue(render);
+    $("offline").hidden = true;
+  } catch (e) { $("offline").hidden = false; }
+}
+
+refresh();
+setInterval(refresh, REFRESH_SECONDS * 1000);                 // regular refresh
+setInterval(() => { page++; if (data) enqueue(render); }, PAGE_SECONDS * 1000);
+const events = new EventSource("/api/board/events");          // changes at the reception desk
+events.onmessage = refresh;
+events.onopen = refresh;
+</script></body></html>

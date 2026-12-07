@@ -1,0 +1,28 @@
+-The footer is too cluttered. Remove the refresh info. Instead: add a yellow strip "deloading strip" indicating how long the given screen is yet to be displayed: (getting shorter from the right to the left). Make it thin but visible. The shortening should be smooth.  
+- the page number align to the right. 
+-Unplanned: move to the "Patients in queue" and add "(# unplanned today)". 
+
+For git: add information that I am providing separate history of refinement, so that one can see I worked with the project: the problem brief, delegation plan, acceptance tests and design notes:
+<DIR>          ..
+         1,511 1.problem_brief.txt
+         1,006 2.Delegation_plan
+           745 3.acceptance_tests.txt
+         1,145 4.design_notes.txt
+<DIR>          prototype
+
+
+in prototype: 
+<DIR>          clinic-wait-1
+           679 clinic-wait-1-refinement.txt
+<DIR>          clinic-wait-2
+         1,163 clinic-wait-2-refinement.txt
+<DIR>          clinic-wait-3
+         2,379 clinic-wait-3-refinement.txt
+<DIR>          clinic-wait-4
+         1,721 clinic-wait-4-refinement.txt
+<DIR>          clinic-wait-5
+           841 clinic-wait-5-refinement.txt
+<DIR>          clinic-wait_5-pl
+<DIR>          gh-repo
+
+Inform, not necessarily encourage, that one can see, how I worked on the project. 

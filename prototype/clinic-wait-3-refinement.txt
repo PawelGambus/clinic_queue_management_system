@@ -1,0 +1,14 @@
+Waiting room screen:
+-give it 17 seconds to scroll between pages
+- the main clock (the yellow one should have seconds)
+- the page refresh (e.g. scrolling of pages) should not jsut change informaiton but use animation to fade out and face in new info
+
+-Receptin desk should have emergency severity to be chosen  right next to emergency checkbox (grayed out until a user checks the box)
+-severity should also show at the reception screen view and there should be a dropdown in every row allowing to adjust the severity for each entry
+-reception desk should have the option to reschedule and choose the hour and minutes only. given from a keyboard to a form where there are two fields split with a colon [HH]:[MM]. Additionally make it visual: show the clock plus allow to choose the time on a clock like in a phone: firsth the hour indicator and then the minutes.
+
+
+For the reception desk split to 2 sceens: one for the staff, and the other for the patient. Patient can see nothing on a tablet (fixed to the reception desk) or just current information reflecting what the staff is doing: so once the patient is marked as walk-in, their anonymized data should be shown. Also display the doctor name, patient ticket and the QR. Display the estimated wait time in yellow font. background of the whole screen: black. If on time, give an "Admission time: On-time" right on the top of the screen. "On-time" should be bold green as in the rest of the list in the waiting room. On both patients preview at the reception desk and the main list add icons before "On-time" message with a "tick" icon (in green). Same for delays (exclamation mark in a circtle in red) both in the patients reception desk preview and the waiting room. 
+
+So effectively we have two reception desk screens: one for the staff (where the management of the queue happens) and the patients view.
+The staff shoudl have the preview of what the current person is seeing. Once they register a planned walk in, the patient's described info should display. The staff should have a button for resetting the screen to show "Welcome in the clinic" (to prevent other patients from seeing irrelevant information. The screen should automatically reset to the new person if the staff does not explicitly reset it, rather proceeds and either registers another patient coming (regardless if planned or an emergency one)

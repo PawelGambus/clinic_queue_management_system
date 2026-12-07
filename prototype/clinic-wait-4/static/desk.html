@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reception desk, patient screen</title><link rel="stylesheet" href="/app.css"><script src="/common.js"></script></head>
+<body class="desk">
+<div id="offline" class="alert" hidden>No connection. Please ask the staff.</div>
+<main id="welcome"><h1>Welcome to the clinic</h1></main>
+<main id="patient" hidden>
+  <div id="admission" class="admission" hidden>Admission time: <span id="status"></span></div>
+  <div class="content">
+    <div class="who">
+      <div class="doctor" id="doctor"></div>
+      <div class="ticket">Ticket <b id="ticket"></b></div>
+      <img id="qr" alt="QR code: follow your wait on your phone" width="300" height="300">
+    </div>
+    <div class="wait"><div class="label">Estimated wait time</div><div class="value" id="wait"></div></div>
+  </div>
+  <p class="hint">Scan the code to follow your wait on your phone</p>
+</main>
+<script>
+let shown = null;
+function status(d) {
+  const node = $("status");
+  node.replaceChildren();
+  if (d.state === "now" || d.delay === null) return false;
+  if (d.delay === 0) {
+    node.className = "ok";
+    node.append(icon("ok"), "On-time");
+  } else {
+    node.className = "late";
+    node.append(icon("late"), "Delayed by " + d.delay + (d.delay === 1 ? " minute" : " minutes"));
+  }
+  return true;
+}
+function render(d) {
+  $("welcome").hidden = !d.welcome;
+  $("patient").hidden = d.welcome;
+  if (d.welcome) { shown = null; return; }
+  $("admission").hidden = !status(d);
+  $("doctor").textContent = d.doctor;
+  $("ticket").textContent = d.ticket;
+  $("wait").textContent = d.asap ? "ASAP" : d.state === "now" ? "Your turn"
+    : d.minutes === null ? d.time : d.minutes <= 0 ? "Now" : d.minutes + " min";
+  const key = d.doctor + d.ticket;
+  if (key !== shown) { shown = key; $("qr").src = "/api/desk/qr?n=" + Date.now(); }
+}
+async function refresh() {
+  try { render(await getJson("/api/desk")); $("offline").hidden = true; }
+  catch (e) { render({ welcome: true }); $("offline").hidden = false; }   // never leave stale data up
+}
+refresh();
+setInterval(refresh, 15000);
+const events = new EventSource("/api/board/events");
+events.onmessage = refresh;
+events.onopen = refresh;
+</script></body></html>

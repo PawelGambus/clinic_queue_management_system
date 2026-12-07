@@ -1,0 +1,17 @@
+-make the fades 2.5x slower. 
+-Emergency should be ordered with other entires. only the ASAP should be always on top. And the top row should appear only on the first screen.
+-generate new patient's number as the nex ordinal number to already existing. Do not require this  to be filled in by staff. For emegencies add "E" prefix and display it instead of patient number. Add a column after patient number with a header "Status" header and values "EMERGENCY" "On-time" and "delayed by" and move it from the "Estimated admission time".  Estimated admission time should show now "ASAP" or time. For "high" and "critical" prioriteis make "ASAP" and the value for priority pulsating steadily slowly (2 times slower than the newly et fade  speed). The pulsating shold begoing from white to yellow font color and back. 
+
+-generate a separate page for the vertical tablet, with content that will be shown for the patient at the reception desk. I will preview it on a computer so make a limit on the borders, so I can visualize te tablet. Maybe make a vusalization of the tablet. Same for the staff view (so that they understand, that this is what the patients see.
+
+- the yellow clock shold never use fading when changing
+
+-the tablet for the patient shoudl be horizontal with the qr code occupying 70% of its width
+
+- correct to English wording: "Welcome in the clinic" and propose changes for any English incorrect wording that might be confusing
+
+===
+Prepare a second package of files with suffix "_pl"
+and translate the system to Polish so that its functionalities are kept. zamiast EMERGENCY użyj NAGŁY PRZYPADEK
+Priorities: "Niepilny", "Umiarkowany", "Pilny", "Zagrażający życiu"
+For ASAP use "OD RAZU"

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reception, staff</title><link rel="stylesheet" href="/app.css"><script src="/common.js"></script></head>
+<body class="staff"><main>
+<h1>Reception <span id="clock" class="quiet"></span></h1>
+<div id="offline" class="alert" hidden>No connection. Times on screen may be out of date.</div>
+<div id="alerts"></div>
+<div class="top">
+  <div class="left">
+    <form id="walkin" class="bar">
+      <input id="patient" placeholder="Patient ID" required>
+      <select id="doctor"></select><select id="type"></select>
+      <label><input type="checkbox" id="emergency"> emergency</label>
+      <select id="severity" disabled aria-label="Emergency severity">
+        <option value="" disabled selected>Severity</option>
+        <option value="low">Low</option><option value="medium">Medium</option>
+        <option value="high">High</option><option value="critical">Critical</option>
+      </select>
+      <button>Add walk-in</button>
+    </form>
+  </div>
+  <section class="preview-panel">
+    <h2>Patient screen: what the patient sees now</h2>
+    <div class="preview"><iframe src="/desk" title="Patient screen preview" tabindex="-1" scrolling="no"></iframe></div>
+    <div class="bar"><button id="resetDesk">Reset to welcome screen</button></div>
+  </section>
+</div>
+<div class="scroll"><table>
+  <thead><tr><th>Doctor</th><th>Ticket</th><th>Patient</th><th>Visit</th><th>Severity</th><th>Time</th><th>State</th><th>Actions</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table></div>
+<div class="bar" id="admin"><span class="quiet">Admin:</span></div>
+
+<dialog id="timeDialog">
+  <form id="timeForm">
+    <h2>Move to a new time today</h2>
+    <div class="timefields">
+      <input id="hh" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="HH" aria-label="Hour, 00 to 23">
+      <span>:</span>
+      <input id="mm" inputmode="numeric" maxlength="2" autocomplete="off" placeholder="MM" aria-label="Minutes, 00 to 59">
+    </div>
+    <p class="quiet" id="dialMode" style="text-align:center;margin:6px 0 0"></p>
+    <svg id="dial" viewBox="0 0 260 260" width="260" height="260" role="img" aria-label="Clock face"></svg>
+    <p id="timeError" class="warn" hidden>Enter hours 00 to 23 and minutes 00 to 59.</p>
+    <div class="bar" style="justify-content:flex-end">
+      <button type="button" id="timeCancel">Cancel</button><button id="timeOk">Set time</button>
+    </div>
+  </form>
+</dialog>
+</main>
+<script>
+const two = (n) => String(n).padStart(2, "0");
+const SEVERITIES = [["", "Normal"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["critical", "Critical"]];
+let filled = false, base = null, open = true, lastSig = null;
+
+function tickClock() {
+  if (!base) return;
+  const d = new Date(base + Date.now() - base0);
+  $("clock").textContent = two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds()) + (open ? "" : " (closed)");
+}
+let base0 = 0;
+setInterval(tickClock, 1000);
+
+async function refresh(force) {
+  const data = await getJson("/api/staff/queue");
+  base = new Date(data.now).getTime(); base0 = Date.now(); open = data.open; tickClock();
+  const active = document.activeElement;
+  if (!force && active && active.tagName === "SELECT" && active.closest("#rows")) return;   // do not close an open dropdown
+  const sig = JSON.stringify([data.rows, data.alerts]);
+  if (!force && sig === lastSig) return;
+  lastSig = sig;
+  if (!filled) {
+    filled = true;
+    data.doctors.forEach(d => {
+      $("doctor").append(el("option", d));
+      $("admin").append(el("button", "Reset " + d, { onclick: async () => {
+        if (confirm("Reset the current visit of " + d + "?")) { await post("resetQueue", { doctor: d }); refresh(true); } } }));
+    });
+    data.types.forEach(t => $("type").append(el("option", t)));
+  }
+  $("alerts").replaceChildren(...data.alerts.map(a => el("div", a, { className: "alert" })));
+  if (data.alerts.length) $("alerts").append(el("button", "Dismiss alerts", { onclick: async () => { await post("dismissAlerts"); refresh(true); } }));
+  $("rows").replaceChildren(...data.rows.map(row));
+}
+
+function row(r) {
+  const tr = el("tr");
+  const state = r.status === "booked" && r.state === "waiting" ? "expected" : r.state === "waiting" ? "present" : r.state;
+  const kind = r.kind === "scheduled" ? "" : " (" + r.kind + ")";
+  [r.doctor, r.ticket, r.patient, r.type + kind].forEach(v => tr.append(el("td", v)));
+  const select = el("select", null, { className: "rowselect", ariaLabel: "Severity of ticket " + r.ticket });
+  SEVERITIES.forEach(([value, label]) => select.append(el("option", label, { value })));
+  select.value = r.severity || "";
+  select.disabled = r.status !== "present";
+  select.title = select.disabled ? "Available once the patient has checked in and is waiting" : "";
+  select.onchange = async () => {
+    select.blur();
+    await post("setSeverity", { token: r.token, severity: select.value });
+    refresh(true);
+  };
+  tr.append(el("td"));
+  tr.lastChild.append(select);
+  [r.time, state].forEach(v => tr.append(el("td", v)));
+  const actions = el("td");
+  const button = (label, fn) => actions.append(el("button", label, { onclick: async () => { await fn(); refresh(true); } }), " ");
+  if (r.status === "booked") button("Check in", () => post("checkInManually", { token: r.token }));
+  if (r.status === "present") button("Start", () => post("startVisitManually", { token: r.token }));
+  if (r.status !== "in_visit") {
+    button("Move", async () => { const time = await pickTime(r.slot); if (time) await post("reschedule", { token: r.token, time }); });
+    button("Remove", () => confirm("Remove ticket " + r.ticket + "?") && post("removePatient", { token: r.token }));
+  }
+  button("Show to patient", () => post("showOnDesk", { token: r.token }));
+  tr.append(actions);
+  return tr;
+}
+
+$("emergency").onchange = () => {
+  const on = $("emergency").checked;
+  $("severity").disabled = !on;
+  $("severity").required = on;
+  if (!on) $("severity").value = "";
+};
+$("walkin").onsubmit = async (event) => {
+  event.preventDefault();
+  const result = await post("addWalkIn", { patient: $("patient").value, doctor: $("doctor").value, type: $("type").value,
+    emergency: $("emergency").checked, severity: $("severity").value });
+  if (result) { $("walkin").reset(); $("severity").disabled = true; refresh(true); }
+};
+$("resetDesk").onclick = () => post("resetDesk");
+poll(refresh);
+new EventSource("/api/board/events").onmessage = () => refresh();
+
+/* ---- time picker: HH:MM fields plus a clock face (hour first, then minutes) ---- */
+const tp = { hour: 12, minute: 0, mode: "hour", down: false, result: null };
+const C = 130, R_OUT = 98, R_IN = 62;
+const polar = (r, deg) => [C + r * Math.sin(deg * Math.PI / 180), C - r * Math.cos(deg * Math.PI / 180)];
+const label = (x, y, text, size, color) =>
+  '<text x="' + x + '" y="' + (y + size / 3) + '" text-anchor="middle" font-size="' + size + '" fill="' + color + '">' + text + '</text>';
+
+function drawDial() {
+  let svg = '<circle cx="130" cy="130" r="126" fill="#eef2f6"/>';
+  let sel, text;
+  if (tp.mode === "hour") {
+    for (let k = 0; k < 12; k++) {
+      const [ox, oy] = polar(R_OUT, k * 30), [ix, iy] = polar(R_IN, k * 30);
+      svg += label(ox, oy, k === 0 ? 12 : k, 16, "#16202a") + label(ix, iy, k === 0 ? "00" : k + 12, 13, "#5c6b7a");
+    }
+    const h = tp.hour, k = h % 12;
+    sel = polar(h === 0 || h > 12 ? R_IN : R_OUT, k * 30);
+    text = two(h);
+  } else {
+    for (let m = 0; m < 60; m += 5) { const [x, y] = polar(R_OUT, m * 6); svg += label(x, y, two(m), 15, "#16202a"); }
+    sel = polar(R_OUT, tp.minute * 6);
+    text = two(tp.minute);
+  }
+  svg += '<line x1="130" y1="130" x2="' + sel[0] + '" y2="' + sel[1] + '" stroke="#0b5cab" stroke-width="2"/>' +
+         '<circle cx="130" cy="130" r="4" fill="#0b5cab"/>' +
+         '<circle cx="' + sel[0] + '" cy="' + sel[1] + '" r="19" fill="#0b5cab"/>' + label(sel[0], sel[1], text, 15, "#fff");
+  $("dial").innerHTML = svg;
+  $("dialMode").textContent = tp.mode === "hour" ? "Choose the hour" : "Choose the minutes";
+  $("hh").classList.toggle("active", tp.mode === "hour");
+  $("mm").classList.toggle("active", tp.mode === "minute");
+}
+function syncFields() { $("hh").value = two(tp.hour); $("mm").value = two(tp.minute); }
+
+function pointer(event) {
+  const box = $("dial").getBoundingClientRect();
+  const x = (event.clientX - box.left) * 260 / box.width - C, y = (event.clientY - box.top) * 260 / box.height - C;
+  const deg = (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, r = Math.hypot(x, y);
+  if (tp.mode === "hour") {
+    const k = Math.round(deg / 30) % 12;
+    tp.hour = r < (R_IN + R_OUT) / 2 ? (k === 0 ? 0 : k + 12) : (k === 0 ? 12 : k);
+  } else {
+    tp.minute = Math.round(deg / 6) % 60;
+  }
+  syncFields(); drawDial();
+}
+$("dial").onpointerdown = (e) => { $("dial").setPointerCapture(e.pointerId); tp.down = true; pointer(e); };
+$("dial").onpointermove = (e) => { if (tp.down) pointer(e); };
+$("dial").onpointerup = () => {
+  tp.down = false;
+  if (tp.mode === "hour") { $("mm").focus(); }          // hour chosen: on to the minutes
+};
+[["hh", "hour", 23, "mm"], ["mm", "minute", 59, null]].forEach(([id, key, max, next]) => {
+  const input = $(id);
+  input.oninput = () => {
+    input.value = input.value.replace(/\D/g, "").slice(0, 2);
+    const n = Number(input.value);
+    if (input.value !== "" && n <= max) tp[key] = n;
+    drawDial();
+    if (next && input.value.length === 2 && n <= max) $(next).focus();
+  };
+  input.onfocus = () => { tp.mode = key; drawDial(); input.select(); };
+});
+$("timeForm").onsubmit = (e) => {
+  e.preventDefault();
+  const h = $("hh").value, m = $("mm").value;
+  const ok = /^\d{1,2}$/.test(h) && /^\d{1,2}$/.test(m) && +h <= 23 && +m <= 59;
+  $("timeError").hidden = ok;
+  if (!ok) return;
+  tp.result = two(+h) + ":" + two(+m);
+  $("timeDialog").close();
+};
+$("timeCancel").onclick = () => $("timeDialog").close();
+function pickTime(initial) {
+  const [h, m] = (initial || "12:00").split(":").map(Number);
+  Object.assign(tp, { hour: h, minute: m, mode: "hour", down: false, result: null });
+  syncFields(); $("timeError").hidden = true; drawDial();
+  return new Promise((resolve) => {
+    $("timeDialog").addEventListener("close", () => resolve(tp.result), { once: true });
+    $("timeDialog").showModal();
+    $("hh").focus();
+  });
+}
+</script></body></html>

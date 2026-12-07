@@ -1,0 +1,16 @@
+If an emergency case is created, there should be severity chosen upon creation (low, medium, high, critical) and then immediately displayed in the witing room screen with the priority as a 3rd column
+
+Waiting room screen:
+-add a second counter to the clock
+-an emergency registered should be displayed once registered
+-an entry for emergency should be displayed all in red background (a red stripe across the whole screen) and white text
+-the emergency patient number should be "EMERGENCY"
+-emergency cases "HIGH" and "CRITICAL" should have setimated admission time "ASAP"
+-additionally refresh every 30 seconds and also on every triggrer from changes at the reception desk.
+-Every change (exepct for the seconds in the time) should change with a fade-out fade-in animation simultaneously.
+-the clock should be real time 
+-all planned patients should be displayed fot the next 90 minutes
+
+reception desk:
+-the simulated queue should acknowledge the user testing the system with a real time clock, so generate the queue starting 30 minutes before the simulation start (server start). Take the user's opertation system time as th orientation point
+
