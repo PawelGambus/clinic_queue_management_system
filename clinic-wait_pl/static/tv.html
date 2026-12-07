@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{tv_title}}</title><link rel="stylesheet" href="/app.css"><script src="/i18n.js"></script><script src="/common.js"></script></head>
+<body class="tv"><main>
+<header>
+  <h1>{{tv_title}} <small id="unplannedBox" hidden><span id="ub"></span><b id="unplanned" class="fade">-</b><span id="ua"></span></small></h1>
+  <div class="now" aria-label="{{tv_clock_label}}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+    <span><span id="hm">--:--</span>:<span id="ss">--</span></span>
+  </div>
+</header>
+<div id="offline" class="alert" hidden>{{tv_offline}}</div>
+<table>
+  <thead><tr><th>{{col_number}}</th><th>{{col_status}}</th><th>{{col_time}}</th><th>{{col_priority}}</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<div id="strip" aria-hidden="true"></div>
+<footer>
+  <span>{{tv_updated}} <span id="updated" class="fade">--:--:--</span></span>
+  <span id="pages" class="fade"></span>
+</footer>
+</main>
+<script>
+const PAGE_SIZE = 6, PAGE_SECONDS = 17, REFRESH_SECONDS = 30;
+const FADE_MS = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--fade"));  // set in app.css
+const two = (n) => String(n).padStart(2, "0");
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+let base = null;     // server time at the last refresh, and when this screen got it
+let data = null;     // last board from the server
+let page = 0, pageTimer = null, shownAsap = new Set();
+const known = new Map();   // ticket -> { tr, sig }: rows on screen
+let chain = Promise.resolve();   // screen updates run one after another
+const enqueue = (fn) => (chain = chain.then(fn).catch(console.error));
+
+/* Fade a piece of text out, change it, fade it back in. */
+async function fadeText(node, text) {
+  if (node._target === text) return;
+  const first = node._target === undefined;
+  node._target = text;
+  if (!first) { node.classList.add("hide"); await sleep(FADE_MS); }
+  node.textContent = node._target;
+  node.classList.remove("hide");
+}
+
+/* Real-time clock: hours, minutes and seconds change at once, never with a fade. */
+function tick() {
+  if (!base) return;
+  const d = new Date(base.server + Date.now() - base.local);
+  $("hm").textContent = two(d.getHours()) + ":" + two(d.getMinutes());
+  $("ss").textContent = two(d.getSeconds());
+}
+setInterval(tick, 1000);
+
+function model(r) {
+  const emergency = !!r.severity;           // in-room emergencies are shown as normal rows
+  let status = null;
+  if (r.state === "now") status = { text: T.status_in_room, cls: "" };
+  else if (emergency) status = { text: T.status_emergency, cls: "" };
+  else if (r.delay === 0) status = { text: T.status_on_time, cls: "ok", icon: "ok" };
+  else if (r.delay > 0) status = { text: plural("status_delayed", r.delay), cls: "late", icon: "late" };
+  const m = { key: r.ticket, emergency, number: r.number, status, asap: r.asap,
+              time: r.asap ? T.asap : r.time, late: !emergency && r.delay > 0,
+              priority: emergency ? T["sev_" + r.severity].toLocaleUpperCase(LANG) : "" };
+  m.sig = JSON.stringify(m);
+  return m;
+}
+
+function fill(tr, m) {
+  tr.classList.toggle("emergency", m.emergency);
+  const statusCell = el("td");
+  if (m.status) {
+    const label = el("span", null, { className: m.status.cls });
+    if (m.status.icon) label.append(icon(m.status.icon));
+    label.append(m.status.text);
+    statusCell.append(label);
+  }
+  const timeCell = el("td"), priorityCell = el("td");
+  timeCell.append(el("span", m.time, { className: m.asap ? "pulse" : m.late ? "late" : "" }));
+  priorityCell.append(el("span", m.priority, { className: m.asap ? "pulse" : "" }));
+  tr.replaceChildren(el("td", m.number), statusCell, timeCell, priorityCell);
+}
+
+/* Bring the table to the wanted rows. Every row that changes, moves, appears or goes
+   fades out together, then the new content fades in together. */
+async function show(models) {
+  const body = $("rows");
+  const oldKeys = [...body.children].map((tr) => tr.dataset.key);
+  const wanted = new Set(models.map((m) => m.key));
+  const fading = new Set(oldKeys.filter((k) => !wanted.has(k)));
+  models.forEach((m, i) => {
+    const row = known.get(m.key);
+    if (row && (row.sig !== m.sig || oldKeys[i] !== m.key)) fading.add(m.key);
+  });
+  fading.forEach((k) => known.get(k).tr.classList.add("hide"));
+  if (fading.size) await sleep(FADE_MS);
+  const trs = models.map((m) => {
+    let row = known.get(m.key);
+    if (!row) {
+      row = { tr: el("tr", null, { className: "fade hide" }), sig: null };
+      row.tr.dataset.key = m.key;
+      known.set(m.key, row);
+    }
+    if (row.sig !== m.sig) { fill(row.tr, m); row.sig = m.sig; }
+    return row.tr;
+  });
+  for (const [key, row] of known) if (!wanted.has(key)) { row.tr.remove(); known.delete(key); }
+  body.append(...trs);
+  void body.offsetHeight;                      // let the browser see the hidden state first
+  trs.forEach((tr) => tr.classList.remove("hide"));
+}
+
+/* The board arrives in order: ASAP patients first, then everyone by estimated time.
+   Pages are plain slices of it, so the ASAP rows are only on the first page. */
+function render() {
+  const pages = Math.max(1, Math.ceil(data.rows.length / PAGE_SIZE));
+  page %= pages;
+  const rows = data.rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  $("strip").style.visibility = pages > 1 ? "visible" : "hidden";   // nothing is coming next with a single page
+  return Promise.all([show(rows.map(model)),
+    fadeText($("pages"), pages > 1 ? fmt("tv_page", { page: page + 1, pages }) : "")]);
+}
+
+/* The yellow strip drains from right to left while the current page is on screen. */
+function restartStrip() {
+  const strip = $("strip");
+  strip.classList.remove("run");
+  void strip.offsetWidth;
+  strip.classList.add("run");
+}
+
+function schedulePage() {
+  restartStrip();
+  clearTimeout(pageTimer);
+  pageTimer = setTimeout(() => { page++; if (data) enqueue(render); schedulePage(); }, PAGE_SECONDS * 1000);
+}
+
+async function refresh() {
+  try {
+    data = await getJson("/api/board");
+    base = { server: new Date(data.now).getTime(), local: Date.now() };
+    const d = new Date(base.server);
+    fadeText($("updated"), two(d.getHours()) + ":" + two(d.getMinutes()) + ":" + two(d.getSeconds()));
+    tick();
+    $("unplannedBox").hidden = false;
+    fadeText($("unplanned"), String(data.unplanned_today));
+    const asap = new Set(data.rows.filter((r) => r.asap).map((r) => r.ticket));
+    if ([...asap].some((t) => !shownAsap.has(t))) { page = 0; schedulePage(); }   // a new ASAP patient is shown at once
+    shownAsap = asap;
+    enqueue(render);
+    $("offline").hidden = true;
+  } catch (e) { $("offline").hidden = false; }
+}
+
+[$("ub").textContent, $("ua").textContent] = T.tv_unplanned.split("{n}");
+$("strip").style.setProperty("--page", PAGE_SECONDS + "s");
+refresh();
+schedulePage();
+setInterval(refresh, REFRESH_SECONDS * 1000);                 // regular refresh
+const events = new EventSource("/api/board/events");          // changes at the reception desk
+events.onmessage = refresh;
+events.onopen = refresh;
+</script></body></html>

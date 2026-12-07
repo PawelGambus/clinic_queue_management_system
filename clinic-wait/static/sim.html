@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="{{lang}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{sim_title}}</title><link rel="stylesheet" href="/app.css"><script src="/i18n.js"></script><script src="/common.js"></script></head>
+<body><main>
+<h1>{{sim_h1}} <span id="clock" class="quiet"></span></h1>
+<p class="quiet">{{sim_intro}}</p>
+<div id="offline" class="alert" hidden>{{sim_offline}}</div>
+<div class="bar">
+  <button data-min="2" data-skip></button><button data-min="5" data-skip></button><button data-min="30" data-skip></button>
+  <button id="fail">{{sim_fail}}</button>
+</div>
+<div class="scroll"><table><thead><tr><th>{{th_doctor}}</th><th>{{th_patient}}</th><th>{{th_state}}</th><th>{{sim_th_action}}</th></tr></thead><tbody id="rows"></tbody></table></div>
+</main>
+<script>
+async function refresh() {
+  const data = await getJson("/api/staff/queue");
+  $("clock").textContent = data.now.slice(11, 16);
+  $("rows").replaceChildren(...data.rows.map(r => {
+    const tr = el("tr"), actions = el("td");
+    [r.doctor, r.patient, r.status].forEach(v => tr.append(el("td", v)));
+    const button = (label, action) => actions.append(el("button", label, {
+      onclick: async () => { await post("sim/" + action, { patient: r.patient, doctor: r.doctor }); refresh(); } }), " ");
+    if (r.status === "booked") button(T.sim_check_in, "checkIn");
+    if (r.status !== "booked") { button(T.sim_open_card, "openCard"); button(T.sim_close_card, "closeCard"); }
+    tr.append(actions);
+    return tr;
+  }));
+}
+document.querySelectorAll("[data-skip]").forEach(b => { b.textContent = fmt("sim_skip", { n: b.dataset.min }); });
+document.querySelectorAll("[data-min]").forEach(b => b.onclick = async () => { await post("sim/advance", { minutes: b.dataset.min }); refresh(); });
+$("fail").onclick = () => post("sim/failDeliveries");
+poll(refresh);
+</script></body></html>
