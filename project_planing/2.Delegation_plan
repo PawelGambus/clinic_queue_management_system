@@ -1,0 +1,8 @@
+Delegation plan
+Capabilities:
+1. Checking original coming in time in a database (Agency: db check)
+2. Updating a regression model predicting the time of admission and parameters that would steer the model (Agency: db update, run a function to update the model)
+3. Collecting the trigger from already used software with timestamp and patient ID on staff action (patient arrived in a clinic-reception desk, the doctor opened a patients card->trigger for a patient coming in and the previous one leaving (min. time open required) (Automation/Agency: build code that performs this operation each time)
+4. showing the elapsed time on a tv (Automation/Agency: build code that performs this operation each time)
+5. displaying a qr code to track the estimated time on a phone by patients (Automation/Agency: build code that performs this operation each time)
+6. The staff can see the queue of patients and their estimated admission time (Automation/Agency: build code that performs this operation each time)

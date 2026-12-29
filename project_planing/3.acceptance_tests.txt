@@ -1,0 +1,6 @@
+acceptance tests
+1. The estimated come in times get updated upon a patients arrival at the reception desk (each patient affects the whole queue) (within 30 sec)
+2. The estimated come in times get updated upon the doctor opening a patient's card for a visit (auto close afte 90 minutes, assume patient came in after the card is open for more than 2 minutes)
+3. the patient sees its come in time on the screen in the waiting room once they visited the reception desk. They can see the time from any seat.
+4. the patient can check their waiting time using a personalized qr code given at the reception desk and registration in under 30 seconds
+5. the staff can see a list of present patients and their predicted come in time in under 5 seconds

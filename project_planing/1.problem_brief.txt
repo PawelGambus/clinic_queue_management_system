@@ -1,0 +1,31 @@
+Problem Brief:
+
+1. The community health clinic neews a way for patients to check wait times before  coming in
+the users: 
+
+* scheduled patients
+* unscheduled patients (without a up front planned admission time)
+* doctors/nurses (when the patient's visit starts and ends)
+* assistants when the patient appears at the clinic
+* admin of a system (resetting in case of errors, fixing unanticipated problems)
+
+what do they need:
+
+* patients want to know how much time is left before their admission
+* they want to know when to come to minimize the time before coming to the clinic and being admitted
+* the clinic wants to prevent the waiting room from being overcrowded
+* the staff wants to prioritize serving the patients in a way the schedule goes as planned
+
+what does the great solution feel like:
+
+* to patients: I am always admitted on time and there are no delays in my services. I do not have to wait extra time in the waiting room. In case of emergency, I also get help
+* to pesronell: we finally know which tasks to prioritize and we focus on the execution rather than chaos management
+
+real constraints:
+
+* the doctor can't be focusing on "pushing the button" to confirm that the patient just came in
+* the staff is already at the limit of its capacity. Any triggers should based on automatic system reaction to whatever is already being done
+* no all the staff is expert i digital tech
+* the system cannot cost more than $5000
+* not every patient has a digital device
+* GDPR
